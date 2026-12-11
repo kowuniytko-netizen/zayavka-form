@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Заявка</title>
+<title>Форма</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -30,8 +30,9 @@
 
   .section { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   .label { font-size: 13px; font-weight: 600; color: var(--hint); text-transform: uppercase; letter-spacing: .03em;
-    margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .label .opt { text-transform: none; font-weight: 400; letter-spacing: 0; }
+  .note { color: var(--hint); font-size: 13px; margin-top: 8px; }
   .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
   .invalid { box-shadow: 0 0 0 2px var(--danger) inset; }
 
@@ -39,6 +40,7 @@
     border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; outline: none; }
   input:focus, textarea:focus { border-color: var(--accent); }
   textarea { resize: none; min-height: 72px; }
+  .field + .field { margin-top: 10px; }
 
   .item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; position: relative; }
   .item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
@@ -68,10 +70,24 @@
   .chips { display: grid; gap: 8px; }
   .chips.c3 { grid-template-columns: repeat(3, 1fr); }
   .chips.c2 { grid-template-columns: repeat(2, 1fr); }
-  .chips .chip { padding: 12px 8px; text-align: center; }
+  .chips .chip { padding: 12px 6px; text-align: center; white-space: normal; }
 
   .add { width: 100%; border: 1px dashed var(--accent); background: none; color: var(--accent); font: inherit;
     font-weight: 600; border-radius: 12px; padding: 11px; cursor: pointer; }
+
+  .media { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-width: 520px; }
+  .thumb, .add-media { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--chip); }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .badge { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.6); color: #fff;
+    font-size: 12px; border-radius: 6px; padding: 2px 6px; }
+  .thumb .x { position: absolute; right: 4px; top: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0;
+    background: rgba(0,0,0,.6); color: #fff; font-size: 16px; line-height: 28px; cursor: pointer; padding: 0; }
+  .add-media { border: 1px dashed var(--accent); background: none; color: var(--accent); font: inherit; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+    font-size: 13px; }
+  .add-media span { font-size: 26px; }
+  .media.invalid { border-radius: 10px; }
+  .processing { color: var(--hint); font-size: 13px; margin-top: 8px; }
 
   .send { width: 100%; border: 0; border-radius: 12px; padding: 15px; font: inherit; font-weight: 600;
     background: var(--accent); color: var(--accent-text); cursor: pointer; }
@@ -88,7 +104,7 @@
 </head>
 <body>
 
-<div id="loading" class="screen"><div class="spinner"></div><p style="margin-top:14px">Завантаження…</p></div>
+<div id="loading" class="screen"><div class="spinner"></div><p style="margin-top:14px" id="loading-text">Завантаження…</p></div>
 
 <div id="error" class="screen hidden">
   <div class="big">⚠️</div>
@@ -99,15 +115,28 @@
 
 <div id="done" class="screen hidden">
   <div class="big">✅</div>
-  <h2 id="done-title">Заявку надіслано</h2>
-  <p>Вона вже в групі.</p>
+  <h2 id="done-title">Надіслано</h2>
+  <p id="done-text">Вона вже в каналі.</p>
 </div>
 
 <form id="form" class="hidden" novalidate autocomplete="off">
   <header>
-    <h1>Нова заявка</h1>
+    <h1 id="title">Нова заявка</h1>
     <p id="sub"></p>
   </header>
+
+  <!-- рекламація -->
+  <div class="section claim-only" id="sec-claim">
+    <div class="label">Замовлення і клієнт</div>
+    <div class="field">
+      <input id="orderNo" maxlength="100" placeholder="Номер замовлення / угоди" enterkeyhint="next">
+      <div class="err hidden" id="err-orderNo">Вкажіть номер замовлення або угоди</div>
+    </div>
+    <div class="field">
+      <input id="client" maxlength="200" placeholder="Клієнт" enterkeyhint="next">
+      <div class="err hidden" id="err-client">Вкажіть клієнта</div>
+    </div>
+  </div>
 
   <div class="section">
     <div class="label">Номенклатура і кількість</div>
@@ -115,38 +144,65 @@
     <button type="button" class="add" id="add">+ Додати позицію</button>
   </div>
 
-  <div class="section" id="sec-urgency">
+  <!-- заявка -->
+  <div class="section order-only" id="sec-urgency">
     <div class="label">Терміновість</div>
     <div class="chips c3" id="urgency"></div>
     <div class="err hidden">Оберіть терміновість</div>
   </div>
 
-  <div class="section" id="sec-payment">
+  <div class="section order-only" id="sec-payment">
     <div class="label">Форма оплати</div>
     <div class="chips c2" id="payment"></div>
     <div class="err hidden">Оберіть форму оплати</div>
   </div>
 
-  <div class="section">
-    <div class="label">Коментар <span class="opt">необов’язково</span></div>
-    <textarea id="comment" maxlength="1000" placeholder="Адреса, контакт, деталі…"></textarea>
+  <!-- рекламація -->
+  <div class="section claim-only" id="sec-reason">
+    <div class="label">Причина</div>
+    <div class="chips c3" id="reason"></div>
+    <div class="err hidden">Оберіть причину</div>
   </div>
 
-  <button type="submit" class="send" id="send">Надіслати заявку</button>
+  <div class="section claim-only" id="sec-resolution">
+    <div class="label">Бажане рішення</div>
+    <div class="chips c3" id="resolution"></div>
+    <div class="err hidden">Оберіть бажане рішення</div>
+  </div>
+
+  <div class="section claim-only" id="sec-media">
+    <div class="label">Фото або відео <span class="opt" id="media-count"></span></div>
+    <div class="media" id="media"></div>
+    <input type="file" id="file" accept="image/*,video/*" multiple class="hidden">
+    <div class="processing hidden" id="processing">Обробляю файли…</div>
+    <div class="note">Обов’язково хоча б одне. Відео — до 20 МБ (приблизно 5–15 секунд).</div>
+    <div class="err hidden">Додайте хоча б одне фото або відео</div>
+  </div>
+
+  <div class="section">
+    <div class="label">Коментар <span class="opt">необов’язково</span></div>
+    <textarea id="comment" maxlength="1000" placeholder="Деталі…"></textarea>
+  </div>
+
+  <button type="submit" class="send" id="send">Надіслати</button>
 </form>
 
 <script>
 /* URL вебзастосунку Apps Script (Розгортання → Вебзастосунок) */
 const API_URL = 'https://script.google.com/macros/s/AKfycbzdqoip7p-MEcbmynRWaPNtsngM2FV-kMAQJ9QN8yPYJGTzkuZr95BnGT-fVqqJivLlQg/exec';
+const MAX_VIDEO = 20 * 1024 * 1024;
 
 const tg = window.Telegram && window.Telegram.WebApp;
-const DEMO = /[?#&]demo\b/.test(location.href);
+const DEMO = (location.href.match(/[?#&]demo=?(\w*)/) || [])[1];
+const IS_DEMO = DEMO !== undefined;
 const $ = (id) => document.getElementById(id);
 
 let cfg = null;
+let isClaim = false;
 let items = [];
-let urgency = null;
-let payment = null;
+let choice = {};
+let media = [];
+let processing = 0;
 let sending = false;
 let dirty = false;
 const requestId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -164,19 +220,30 @@ load();
 async function load() {
   show('loading');
   try {
-    cfg = DEMO ? demoConfig() : await api('config');
+    cfg = IS_DEMO ? demoConfig(DEMO) : await api('config');
+    isClaim = cfg.form === 'claim';
+    document.querySelectorAll('.claim-only').forEach((el) => el.classList.toggle('hidden', !isClaim));
+    document.querySelectorAll('.order-only').forEach((el) => el.classList.toggle('hidden', isClaim));
+    const title = isClaim ? 'Нова рекламація' : 'Нова заявка';
+    $('title').textContent = document.title = title;
     $('sub').textContent = [cfg.group, cfg.user].filter(Boolean).join(' · ');
     items = [newItem()];
-    urgency = null;
-    payment = remember('payment');
-    if (cfg.payment.indexOf(payment) < 0) payment = null;
+    choice = {};
+    media = [];
+    if (!isClaim) {
+      const p = remember('payment');
+      if (cfg.payment.indexOf(p) >= 0) choice.payment = p;
+    }
     renderItems();
     renderChoices();
+    renderMedia();
     show('form');
+    const label = isClaim ? 'Надіслати рекламацію' : 'Надіслати заявку';
+    $('send').textContent = label;
     // Telegram має свою кнопку внизу — використовуємо її, а свою ховаємо
     if (tg && tg.initData) {
       $('send').classList.add('hidden');
-      tg.MainButton.setText('Надіслати заявку');
+      tg.MainButton.setText(label);
       tg.MainButton.onClick(submit);
       tg.MainButton.show();
     }
@@ -189,6 +256,18 @@ async function load() {
 function show(id) {
   ['loading', 'error', 'done', 'form'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
 }
+
+/* ---------- текстові поля рекламації ---------- */
+['orderNo', 'client'].forEach((id, i, arr) => {
+  const el = $(id);
+  el.addEventListener('input', () => { touch(); el.classList.remove('invalid'); $('err-' + id).classList.add('hidden'); });
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (arr[i + 1]) $(arr[i + 1]).focus();
+    else { const n = document.querySelector('#items .name'); if (n) n.focus(); }
+  });
+});
 
 /* ---------- позиції ---------- */
 function newItem() { return { name: '', qty: '1', unit: cfg.units[0] }; }
@@ -306,38 +385,159 @@ function highlight(name, words) {
   return html;
 }
 
-/* ---------- терміновість і оплата ---------- */
+/* ---------- вибір кнопками ---------- */
+function choiceGroups() {
+  return isClaim
+    ? [
+        { key: 'reason', box: 'reason', sec: 'sec-reason', opts: cfg.reasons.map((r) => ({ v: r, t: r })) },
+        { key: 'resolution', box: 'resolution', sec: 'sec-resolution', opts: cfg.resolutions.map((r) => ({ v: r, t: r })) },
+      ]
+    : [
+        { key: 'urgency', box: 'urgency', sec: 'sec-urgency', opts: cfg.urgency.map((u) => ({ v: u.id, t: u.icon + ' ' + u.label })) },
+        { key: 'payment', box: 'payment', sec: 'sec-payment', opts: cfg.payment.map((p) => ({ v: p, t: p })) },
+      ];
+}
+
 function renderChoices() {
-  const ub = $('urgency');
-  ub.innerHTML = '';
-  cfg.urgency.forEach((u) => {
-    ub.appendChild(chip(u.icon + ' ' + u.label, urgency === u.id, () => {
-      urgency = u.id; renderChoices(); touch(); hideErr('sec-urgency');
-    }));
-  });
-  const pb = $('payment');
-  pb.innerHTML = '';
-  cfg.payment.forEach((p) => {
-    pb.appendChild(chip(p, payment === p, () => {
-      payment = p; renderChoices(); touch(); hideErr('sec-payment');
-    }));
+  choiceGroups().forEach((g) => {
+    const box = $(g.box);
+    box.innerHTML = '';
+    g.opts.forEach((o) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (choice[g.key] === o.v ? ' on' : '');
+      b.textContent = o.t;
+      b.onclick = () => {
+        haptic('selection');
+        choice[g.key] = o.v;
+        touch();
+        box.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
+        hideErr(g.sec);
+      };
+      box.appendChild(b);
+    });
   });
 }
 
-function chip(text, on, onClick) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'chip' + (on ? ' on' : '');
-  b.textContent = text;
-  b.onclick = () => { haptic('selection'); onClick(); };
-  return b;
+/* ---------- фото і відео ---------- */
+function renderMedia() {
+  if (!isClaim) return;
+  const box = $('media');
+  box.innerHTML = '';
+  media.forEach((m, i) => {
+    const t = document.createElement('div');
+    t.className = 'thumb';
+    if (m.kind === 'video') {
+      t.innerHTML = '<video muted playsinline preload="metadata"></video><span class="badge">▶ ' + mb(m.size) + '</span>';
+      t.querySelector('video').src = m.url + '#t=0.1';
+    } else {
+      t.innerHTML = '<img alt="">';
+      t.querySelector('img').src = m.url;
+    }
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'x';
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'Прибрати');
+    x.onclick = () => { if (m.url.startsWith('blob:')) URL.revokeObjectURL(m.url); media.splice(i, 1); renderMedia(); haptic('impact'); };
+    t.appendChild(x);
+    box.appendChild(t);
+  });
+  if (media.length < cfg.maxFiles) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'add-media';
+    add.innerHTML = '<span>📷</span>Додати';
+    add.onclick = () => $('file').click();
+    box.appendChild(add);
+  }
+  $('media-count').textContent = media.length ? media.length + ' / ' + cfg.maxFiles : '';
 }
+
+$('file').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+  hideErr('sec-media');
+  $('media').classList.remove('invalid');
+  processing++;
+  $('processing').classList.remove('hidden');
+  const problems = [];
+  for (const f of files) {
+    if (media.length >= cfg.maxFiles) { problems.push('Можна додати не більше ' + cfg.maxFiles + ' файлів.'); break; }
+    const isVideo = (f.type || '').startsWith('video/');
+    const isImage = (f.type || '').startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name);
+    if (!isVideo && !isImage) { problems.push('«' + f.name + '» — це не фото і не відео.'); continue; }
+    try {
+      let item;
+      if (isVideo) {
+        if (f.size > MAX_VIDEO) {
+          problems.push('Відео «' + f.name + '» завелике (' + mb(f.size) + '). Максимум 20 МБ — зніміть коротше, 5–15 секунд.');
+          continue;
+        }
+        item = { kind: 'video', mime: f.type || 'video/mp4', b64: await readB64(f), size: f.size, url: URL.createObjectURL(f) };
+      } else {
+        item = await compressImage(f).catch(async () => (
+          // браузер не зміг відкрити (напр. HEIC) — відправляємо як є
+          { kind: 'photo', mime: f.type || 'image/jpeg', b64: await readB64(f), size: f.size, url: URL.createObjectURL(f) }
+        ));
+      }
+      if (totalSize() + item.size > cfg.maxTotalBytes) {
+        problems.push('Разом файли мають бути до ' + mb(cfg.maxTotalBytes) + '. «' + f.name + '» не додано.');
+        if (item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
+        continue;
+      }
+      media.push(item);
+      touch();
+      renderMedia();
+    } catch (err) {
+      problems.push('Не вдалося прочитати «' + f.name + '».');
+    }
+  }
+  processing--;
+  if (!processing) $('processing').classList.add('hidden');
+  if (problems.length) { haptic('error'); alertMsg(problems.join('\n')); }
+});
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const max = 1600;
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      const data = c.toDataURL('image/jpeg', 0.82);
+      const b64 = data.slice(data.indexOf(',') + 1);
+      resolve({ kind: 'photo', mime: 'image/jpeg', b64, size: Math.round(b64.length * 0.75), url: data });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+function readB64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => { const s = String(r.result); resolve(s.slice(s.indexOf(',') + 1)); };
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+function totalSize() { return media.reduce((s, m) => s + m.size, 0); }
+function mb(bytes) { return (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0).replace('.', ',') + ' МБ'; }
 
 /* ---------- надсилання ---------- */
 $('form').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
 async function submit() {
   if (sending) return;
+  if (processing) { alertMsg('Зачекайте, файли ще обробляються.'); return; }
   document.activeElement && document.activeElement.blur();
   const first = validate();
   if (first) {
@@ -350,15 +550,26 @@ async function submit() {
   try {
     const data = {
       items: items.map((it) => ({ name: it.name.trim(), qty: num(it.qty), unit: it.unit })),
-      urgency, payment,
       comment: $('comment').value.trim(),
     };
-    const res = DEMO ? { number: 1 } : await api('submit', { data, requestId });
-    remember('payment', payment);
+    let extra = { data, requestId };
+    if (isClaim) {
+      data.orderNo = $('orderNo').value.trim();
+      data.client = $('client').value.trim();
+      data.reason = choice.reason;
+      data.resolution = choice.resolution;
+      extra.media = media.map((m) => ({ kind: m.kind, mime: m.mime, b64: m.b64 }));
+    } else {
+      data.urgency = choice.urgency;
+      data.payment = choice.payment;
+    }
+    const res = IS_DEMO ? await new Promise((r) => setTimeout(() => r({ number: 1 }), 600)) : await api('submit', extra);
+    if (!isClaim) remember('payment', choice.payment);
     haptic('success');
-    $('done-title').textContent = 'Заявку №' + res.number + ' надіслано';
+    $('done-title').textContent = (isClaim ? 'Рекламацію №' : 'Заявку №') + res.number + ' надіслано';
+    $('done-text').textContent = isClaim ? 'Вона вже в каналі.' : 'Вона вже в каналі.';
     show('done');
-    if (tg) {
+    if (tg && tg.initData) {
       tg.MainButton.hide();
       tg.disableClosingConfirmation();
       setTimeout(() => tg.close(), 1400);
@@ -374,13 +585,19 @@ async function submit() {
 
 function validate() {
   let first = null;
+  const mark = (el) => { first = first || el; };
+  if (isClaim) {
+    ['orderNo', 'client'].forEach((id) => {
+      if (!$(id).value.trim()) { mark($('sec-claim')); $(id).classList.add('invalid'); $('err-' + id).classList.remove('hidden'); }
+    });
+  }
   document.querySelectorAll('#items .item').forEach((el, i) => {
     const it = items[i];
-    if (!it.name.trim()) { first = first || el; setErr(el, 'name', el.querySelector('.name')); }
-    if (!(num(it.qty) > 0)) { first = first || el; setErr(el, 'qty', el.querySelector('.stepper')); }
+    if (!it.name.trim()) { mark(el); setErr(el, 'name', el.querySelector('.name')); }
+    if (!(num(it.qty) > 0)) { mark(el); setErr(el, 'qty', el.querySelector('.stepper')); }
   });
-  if (!urgency) { first = first || $('sec-urgency'); showErr('sec-urgency'); }
-  if (!payment) { first = first || $('sec-payment'); showErr('sec-payment'); }
+  choiceGroups().forEach((g) => { if (!choice[g.key]) { mark($(g.sec)); showErr(g.sec); } });
+  if (isClaim && !media.length) { mark($('sec-media')); showErr('sec-media'); }
   return first;
 }
 
@@ -393,17 +610,19 @@ function showErr(sec) { $(sec).querySelector('.err').classList.remove('hidden');
 function hideErr(sec) { $(sec).querySelector('.err').classList.add('hidden'); }
 
 function setBusy(on) {
+  const label = isClaim ? 'Надіслати рекламацію' : 'Надіслати заявку';
+  const busy = isClaim && media.length ? 'Завантажую ' + mb(totalSize()) + '…' : 'Надсилаю…';
   $('send').disabled = on;
-  $('send').textContent = on ? 'Надсилаю…' : 'Надіслати заявку';
+  $('send').textContent = on ? busy : label;
   if (tg && tg.initData) {
-    if (on) { tg.MainButton.showProgress(); tg.MainButton.disable(); }
-    else { tg.MainButton.hideProgress(); tg.MainButton.enable(); }
+    if (on) { tg.MainButton.setText(busy); tg.MainButton.showProgress(); tg.MainButton.disable(); }
+    else { tg.MainButton.setText(label); tg.MainButton.hideProgress(); tg.MainButton.enable(); }
   }
 }
 
 /* ---------- сервер ---------- */
 async function api(action, extra) {
-  if (!tg || !tg.initData) throw new Error('Відкрийте форму кнопкою в робочій групі Telegram.');
+  if (!tg || !tg.initData) throw new Error('Відкрийте форму кнопкою в робочому каналі Telegram.');
   let res;
   try {
     // text/plain — без CORS-preflight, Apps Script приймає
@@ -443,15 +662,26 @@ function remember(key, value) {
     localStorage.setItem('zayavka_' + key, value);
   } catch (e) { return null; }
 }
-function demoConfig() {
-  return {
-    group: 'Демо-група', user: 'Менеджер',
+function demoConfig(kind) {
+  const base = {
+    group: 'Демо', user: 'Менеджер',
     items: ['Цемент М500 25 кг', 'Цемент М400 50 кг', 'Пісок митий', 'Щебінь 5-20', 'Арматура 12 мм', 'Газоблок 300×200×600'],
-    urgency: [{ id: 'urgent', label: 'Терміново', icon: '🔴' }, { id: 'today', label: 'Сьогодні', icon: '🟡' }, { id: 'planned', label: 'Планово', icon: '🟢' }],
-    payment: ['Готівка', 'Безготівка з ПДВ', 'Безготівка без ПДВ', 'Карта'],
     units: ['шт', 'уп', 'м²', 'м³', 'м.п.', 'т', 'кг'],
     maxItems: 30,
   };
+  if (kind === 'claim') {
+    return Object.assign(base, {
+      form: 'claim',
+      reasons: ['Брак', 'Пересорт', 'Недовіз', 'Пошкодження', 'Інше'],
+      resolutions: ['Заміна', 'Повернення коштів', 'Знижка'],
+      maxFiles: 10, maxTotalBytes: 22 * 1024 * 1024,
+    });
+  }
+  return Object.assign(base, {
+    form: 'order',
+    urgency: [{ id: 'urgent', label: 'Терміново', icon: '🔴' }, { id: 'today', label: 'Сьогодні', icon: '🟡' }, { id: 'planned', label: 'Планово', icon: '🟢' }],
+    payment: ['Готівка', 'Безготівка з ПДВ', 'Безготівка без ПДВ', 'Карта'],
+  });
 }
 </script>
 </body>
