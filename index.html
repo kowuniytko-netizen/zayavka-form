@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Заявка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-secondary-bg-color, #f1f2f6);
+    --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+    --text: var(--tg-theme-text-color, #111418);
+    --hint: var(--tg-theme-hint-color, #8a8f98);
+    --accent: var(--tg-theme-button-color, #2481cc);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --danger: var(--tg-theme-destructive-text-color, #e53935);
+    --field: var(--tg-theme-bg-color, #ffffff);
+    --line: rgba(127, 127, 127, .22);
+    --chip: rgba(127, 127, 127, .12);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  .hidden { display: none !important; }
+
+  header { padding: 4px 4px 12px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--hint); font-size: 14px; }
+
+  .section { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .label { font-size: 13px; font-weight: 600; color: var(--hint); text-transform: uppercase; letter-spacing: .03em;
+    margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  .label .opt { text-transform: none; font-weight: 400; letter-spacing: 0; }
+  .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
+  .invalid { box-shadow: 0 0 0 2px var(--danger) inset; }
+
+  input, textarea { width: 100%; font: inherit; color: var(--text); background: var(--field);
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; outline: none; }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: none; min-height: 72px; }
+
+  .item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; position: relative; }
+  .item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+    font-size: 13px; color: var(--hint); }
+  .remove { border: 0; background: none; color: var(--danger); font-size: 14px; padding: 4px 6px; cursor: pointer; }
+  .name-wrap { position: relative; }
+  .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; background: var(--field);
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+  .suggest button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--text);
+    font: inherit; padding: 11px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .suggest button:last-child { border-bottom: 0; }
+  .suggest mark { background: none; color: var(--accent); font-weight: 600; }
+
+  .qty-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    background: var(--field); }
+  .stepper button { width: 40px; height: 42px; border: 0; background: var(--chip); color: var(--text);
+    font-size: 20px; cursor: pointer; }
+  .stepper input { width: 70px; border: 0; border-radius: 0; text-align: center; padding: 10px 4px; }
+  .units { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+  .units::-webkit-scrollbar { display: none; }
+
+  .chip { border: 0; border-radius: 10px; background: var(--chip); color: var(--text); font: inherit;
+    padding: 10px 12px; cursor: pointer; white-space: nowrap; }
+  .chip.sm { padding: 8px 10px; font-size: 14px; }
+  .chip.on { background: var(--accent); color: var(--accent-text); }
+  .chips { display: grid; gap: 8px; }
+  .chips.c3 { grid-template-columns: repeat(3, 1fr); }
+  .chips.c2 { grid-template-columns: repeat(2, 1fr); }
+  .chips .chip { padding: 12px 8px; text-align: center; }
+
+  .add { width: 100%; border: 1px dashed var(--accent); background: none; color: var(--accent); font: inherit;
+    font-weight: 600; border-radius: 12px; padding: 11px; cursor: pointer; }
+
+  .send { width: 100%; border: 0; border-radius: 12px; padding: 15px; font: inherit; font-weight: 600;
+    background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  .send:disabled { opacity: .6; }
+
+  .screen { text-align: center; padding: 60px 20px; }
+  .screen .big { font-size: 56px; }
+  .screen h2 { margin: 12px 0 6px; font-size: 20px; }
+  .screen p { color: var(--hint); margin: 0 0 18px; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; margin: 0 auto; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="loading" class="screen"><div class="spinner"></div><p style="margin-top:14px">Завантаження…</p></div>
+
+<div id="error" class="screen hidden">
+  <div class="big">⚠️</div>
+  <h2>Не вдалося відкрити форму</h2>
+  <p id="error-text"></p>
+  <button class="chip" id="retry">Спробувати ще раз</button>
+</div>
+
+<div id="done" class="screen hidden">
+  <div class="big">✅</div>
+  <h2 id="done-title">Заявку надіслано</h2>
+  <p>Вона вже в групі.</p>
+</div>
+
+<form id="form" class="hidden" novalidate autocomplete="off">
+  <header>
+    <h1>Нова заявка</h1>
+    <p id="sub"></p>
+  </header>
+
+  <div class="section">
+    <div class="label">Номенклатура і кількість</div>
+    <div id="items"></div>
+    <button type="button" class="add" id="add">+ Додати позицію</button>
+  </div>
+
+  <div class="section" id="sec-urgency">
+    <div class="label">Терміновість</div>
+    <div class="chips c3" id="urgency"></div>
+    <div class="err hidden">Оберіть терміновість</div>
+  </div>
+
+  <div class="section" id="sec-payment">
+    <div class="label">Форма оплати</div>
+    <div class="chips c2" id="payment"></div>
+    <div class="err hidden">Оберіть форму оплати</div>
+  </div>
+
+  <div class="section">
+    <div class="label">Коментар <span class="opt">необов’язково</span></div>
+    <textarea id="comment" maxlength="1000" placeholder="Адреса, контакт, деталі…"></textarea>
+  </div>
+
+  <button type="submit" class="send" id="send">Надіслати заявку</button>
+</form>
+
+<script>
+/* URL вебзастосунку Apps Script (Розгортання → Вебзастосунок) */
+const API_URL = 'https://script.google.com/macros/s/AKfycbzdqoip7p-MEcbmynRWaPNtsngM2FV-kMAQJ9QN8yPYJGTzkuZr95BnGT-fVqqJivLlQg/exec';
+
+const tg = window.Telegram && window.Telegram.WebApp;
+const DEMO = /[?#&]demo\b/.test(location.href);
+const $ = (id) => document.getElementById(id);
+
+let cfg = null;
+let items = [];
+let urgency = null;
+let payment = null;
+let sending = false;
+let dirty = false;
+const requestId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+/* ---------- старт ---------- */
+if (tg) {
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor('secondary_bg_color'); tg.setBackgroundColor('secondary_bg_color'); } catch (e) {}
+  if (tg.isVersionAtLeast && tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes();
+}
+$('retry').onclick = load;
+load();
+
+async function load() {
+  show('loading');
+  try {
+    cfg = DEMO ? demoConfig() : await api('config');
+    $('sub').textContent = [cfg.group, cfg.user].filter(Boolean).join(' · ');
+    items = [newItem()];
+    urgency = null;
+    payment = remember('payment');
+    if (cfg.payment.indexOf(payment) < 0) payment = null;
+    renderItems();
+    renderChoices();
+    show('form');
+    // Telegram має свою кнопку внизу — використовуємо її, а свою ховаємо
+    if (tg && tg.initData) {
+      $('send').classList.add('hidden');
+      tg.MainButton.setText('Надіслати заявку');
+      tg.MainButton.onClick(submit);
+      tg.MainButton.show();
+    }
+  } catch (e) {
+    $('error-text').textContent = e.message;
+    show('error');
+  }
+}
+
+function show(id) {
+  ['loading', 'error', 'done', 'form'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+}
+
+/* ---------- позиції ---------- */
+function newItem() { return { name: '', qty: '1', unit: cfg.units[0] }; }
+
+function renderItems() {
+  const box = $('items');
+  box.innerHTML = '';
+  items.forEach((it, i) => box.appendChild(itemEl(it, i)));
+  $('add').classList.toggle('hidden', items.length >= cfg.maxItems);
+}
+
+function itemEl(it, i) {
+  const el = document.createElement('div');
+  el.className = 'item';
+  el.innerHTML =
+    '<div class="item-head"><span>Позиція ' + (i + 1) + '</span>' +
+      (items.length > 1 ? '<button type="button" class="remove">Видалити</button>' : '') + '</div>' +
+    '<div class="name-wrap"><input class="name" placeholder="Почніть вводити назву…" maxlength="200" enterkeyhint="next">' +
+      '<div class="suggest hidden"></div></div>' +
+    '<div class="err hidden" data-for="name">Вкажіть номенклатуру</div>' +
+    '<div class="qty-row">' +
+      '<div class="stepper"><button type="button" class="minus" aria-label="Менше">−</button>' +
+        '<input class="qty" inputmode="decimal" aria-label="Кількість" enterkeyhint="done">' +
+        '<button type="button" class="plus" aria-label="Більше">+</button></div>' +
+      '<div class="units"></div>' +
+    '</div>' +
+    '<div class="err hidden" data-for="qty">Вкажіть кількість більше нуля</div>';
+
+  const name = el.querySelector('.name');
+  const sug = el.querySelector('.suggest');
+  const qty = el.querySelector('.qty');
+  name.value = it.name;
+  qty.value = it.qty;
+
+  name.addEventListener('input', () => { it.name = name.value; touch(); clearErr(el, 'name', name); suggest(name, sug, it); });
+  name.addEventListener('focus', () => suggest(name, sug, it));
+  name.addEventListener('blur', () => setTimeout(() => sug.classList.add('hidden'), 150));
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); qty.focus(); qty.select(); } });
+
+  qty.addEventListener('input', () => { it.qty = qty.value; touch(); clearErr(el, 'qty', qty); });
+  qty.addEventListener('focus', () => qty.select());
+  qty.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); qty.blur(); } });
+  const step = (d) => {
+    const v = Math.max(0, Math.round((num(it.qty) || 0) + d));
+    it.qty = qty.value = String(v || (d > 0 ? 1 : 0));
+    touch(); clearErr(el, 'qty', qty); haptic('selection');
+  };
+  el.querySelector('.minus').onclick = () => step(-1);
+  el.querySelector('.plus').onclick = () => step(1);
+
+  const units = el.querySelector('.units');
+  cfg.units.forEach((u) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip sm' + (u === it.unit ? ' on' : '');
+    b.textContent = u;
+    b.onclick = () => {
+      it.unit = u; touch(); haptic('selection');
+      units.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
+    };
+    units.appendChild(b);
+  });
+
+  const rm = el.querySelector('.remove');
+  if (rm) rm.onclick = () => { items.splice(i, 1); renderItems(); haptic('impact'); };
+  return el;
+}
+
+$('add').onclick = () => {
+  items.push(newItem());
+  renderItems();
+  haptic('impact');
+  const inputs = document.querySelectorAll('#items .name');
+  inputs[inputs.length - 1].focus();
+};
+
+function suggest(input, box, it) {
+  const q = input.value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  if (!words.length || !cfg.items.length) { box.classList.add('hidden'); return; }
+  const hits = [];
+  for (const name of cfg.items) {
+    const low = name.toLowerCase();
+    if (low === q) continue;
+    if (words.every((w) => low.includes(w))) hits.push(name);
+    if (hits.length >= 7) break;
+  }
+  if (!hits.length) { box.classList.add('hidden'); return; }
+  box.innerHTML = '';
+  hits.forEach((name) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = highlight(name, words);
+    // pointerdown, щоб вибір спрацював до blur поля
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      input.value = it.name = name;
+      box.classList.add('hidden');
+      touch(); haptic('selection');
+      const q = input.closest('.item').querySelector('.qty');
+      clearErr(input.closest('.item'), 'name', input);
+      q.focus(); q.select();
+    });
+    box.appendChild(b);
+  });
+  box.classList.remove('hidden');
+}
+
+function highlight(name, words) {
+  let html = esc(name);
+  words.forEach((w) => {
+    const re = new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+    html = html.replace(re, '<mark>$1</mark>');
+  });
+  return html;
+}
+
+/* ---------- терміновість і оплата ---------- */
+function renderChoices() {
+  const ub = $('urgency');
+  ub.innerHTML = '';
+  cfg.urgency.forEach((u) => {
+    ub.appendChild(chip(u.icon + ' ' + u.label, urgency === u.id, () => {
+      urgency = u.id; renderChoices(); touch(); hideErr('sec-urgency');
+    }));
+  });
+  const pb = $('payment');
+  pb.innerHTML = '';
+  cfg.payment.forEach((p) => {
+    pb.appendChild(chip(p, payment === p, () => {
+      payment = p; renderChoices(); touch(); hideErr('sec-payment');
+    }));
+  });
+}
+
+function chip(text, on, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip' + (on ? ' on' : '');
+  b.textContent = text;
+  b.onclick = () => { haptic('selection'); onClick(); };
+  return b;
+}
+
+/* ---------- надсилання ---------- */
+$('form').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+
+async function submit() {
+  if (sending) return;
+  document.activeElement && document.activeElement.blur();
+  const first = validate();
+  if (first) {
+    haptic('error');
+    first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  sending = true;
+  setBusy(true);
+  try {
+    const data = {
+      items: items.map((it) => ({ name: it.name.trim(), qty: num(it.qty), unit: it.unit })),
+      urgency, payment,
+      comment: $('comment').value.trim(),
+    };
+    const res = DEMO ? { number: 1 } : await api('submit', { data, requestId });
+    remember('payment', payment);
+    haptic('success');
+    $('done-title').textContent = 'Заявку №' + res.number + ' надіслано';
+    show('done');
+    if (tg) {
+      tg.MainButton.hide();
+      tg.disableClosingConfirmation();
+      setTimeout(() => tg.close(), 1400);
+    }
+  } catch (e) {
+    haptic('error');
+    alertMsg(e.message);
+  } finally {
+    sending = false;
+    setBusy(false);
+  }
+}
+
+function validate() {
+  let first = null;
+  document.querySelectorAll('#items .item').forEach((el, i) => {
+    const it = items[i];
+    if (!it.name.trim()) { first = first || el; setErr(el, 'name', el.querySelector('.name')); }
+    if (!(num(it.qty) > 0)) { first = first || el; setErr(el, 'qty', el.querySelector('.stepper')); }
+  });
+  if (!urgency) { first = first || $('sec-urgency'); showErr('sec-urgency'); }
+  if (!payment) { first = first || $('sec-payment'); showErr('sec-payment'); }
+  return first;
+}
+
+function setErr(el, key, field) { el.querySelector('[data-for="' + key + '"]').classList.remove('hidden'); field.classList.add('invalid'); }
+function clearErr(el, key, field) {
+  el.querySelector('[data-for="' + key + '"]').classList.add('hidden');
+  (key === 'qty' ? el.querySelector('.stepper') : field).classList.remove('invalid');
+}
+function showErr(sec) { $(sec).querySelector('.err').classList.remove('hidden'); }
+function hideErr(sec) { $(sec).querySelector('.err').classList.add('hidden'); }
+
+function setBusy(on) {
+  $('send').disabled = on;
+  $('send').textContent = on ? 'Надсилаю…' : 'Надіслати заявку';
+  if (tg && tg.initData) {
+    if (on) { tg.MainButton.showProgress(); tg.MainButton.disable(); }
+    else { tg.MainButton.hideProgress(); tg.MainButton.enable(); }
+  }
+}
+
+/* ---------- сервер ---------- */
+async function api(action, extra) {
+  if (!tg || !tg.initData) throw new Error('Відкрийте форму кнопкою в робочій групі Telegram.');
+  let res;
+  try {
+    // text/plain — без CORS-preflight, Apps Script приймає
+    res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({ action, initData: tg.initData }, extra || {})),
+    });
+  } catch (e) {
+    throw new Error('Немає зв’язку з сервером. Перевірте інтернет і спробуйте ще раз.');
+  }
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('Сервер відповів некоректно. Спробуйте ще раз.'); }
+  if (!data.ok) throw new Error(data.error || 'Помилка');
+  return data;
+}
+
+/* ---------- дрібниці ---------- */
+function num(v) { return Number(String(v == null ? '' : v).replace(',', '.').trim()); }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function touch() {
+  if (!dirty && tg && tg.enableClosingConfirmation) { tg.enableClosingConfirmation(); }
+  dirty = true;
+}
+function haptic(kind) {
+  const h = tg && tg.HapticFeedback;
+  if (!h) return;
+  try {
+    if (kind === 'selection') h.selectionChanged();
+    else if (kind === 'impact') h.impactOccurred('light');
+    else h.notificationOccurred(kind);
+  } catch (e) {}
+}
+function alertMsg(text) { if (tg && tg.initData) tg.showAlert(text); else alert(text); }
+function remember(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem('zayavka_' + key);
+    localStorage.setItem('zayavka_' + key, value);
+  } catch (e) { return null; }
+}
+function demoConfig() {
+  return {
+    group: 'Демо-група', user: 'Менеджер',
+    items: ['Цемент М500 25 кг', 'Цемент М400 50 кг', 'Пісок митий', 'Щебінь 5-20', 'Арматура 12 мм', 'Газоблок 300×200×600'],
+    urgency: [{ id: 'urgent', label: 'Терміново', icon: '🔴' }, { id: 'today', label: 'Сьогодні', icon: '🟡' }, { id: 'planned', label: 'Планово', icon: '🟢' }],
+    payment: ['Готівка', 'Безготівка з ПДВ', 'Безготівка без ПДВ', 'Карта'],
+    units: ['шт', 'уп', 'м²', 'м³', 'м.п.', 'т', 'кг'],
+    maxItems: 30,
+  };
+}
+</script>
+</body>
+</html>
