@@ -214,13 +214,51 @@ if (tg) {
   try { tg.setHeaderColor('secondary_bg_color'); tg.setBackgroundColor('secondary_bg_color'); } catch (e) {}
   if (tg.isVersionAtLeast && tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes();
 }
-$('retry').onclick = load;
+// Налаштування форми кешуємо на телефоні: форма відкривається одразу, а свіжі дані підтягуються у фоні
+const START = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
+const CFG_KEY = 'cfg_v1_' + START;
+$('retry').onclick = () => { forgetCfg(); load(); };
 load();
 
 async function load() {
+  if (IS_DEMO) { start(demoConfig(DEMO)); return; }
+  const cached = readCfg();
+  if (cached) {
+    start(cached);
+    refreshCfg();
+    return;
+  }
   show('loading');
   try {
-    cfg = IS_DEMO ? demoConfig(DEMO) : await api('config');
+    const fresh = await api('config');
+    saveCfg(fresh);
+    start(fresh);
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function refreshCfg() {
+  try {
+    const fresh = await api('config');
+    saveCfg(fresh);
+    if (fresh.form !== cfg.form) { if (!dirty) start(fresh); return; }
+    cfg.items = fresh.items; // оновлена номенклатура для підказок
+    $('sub').textContent = [fresh.group, fresh.user].filter(Boolean).join(' · ');
+  } catch (e) {
+    // сервер відмовив (наприклад, людину прибрали з каналу) — забуваємо кеш
+    if (e.fromServer) { forgetCfg(); if (!dirty) showError(e.message); }
+  }
+}
+
+function readCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { return null; } }
+function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {} }
+function forgetCfg() { try { localStorage.removeItem(CFG_KEY); } catch (e) {} }
+function showError(msg) { $('error-text').textContent = msg; show('error'); if (tg && tg.MainButton) tg.MainButton.hide(); }
+
+function start(c) {
+  try {
+    cfg = c;
     isClaim = cfg.form === 'claim';
     document.querySelectorAll('.claim-only').forEach((el) => el.classList.toggle('hidden', !isClaim));
     document.querySelectorAll('.order-only').forEach((el) => el.classList.toggle('hidden', isClaim));
@@ -244,12 +282,13 @@ async function load() {
     if (tg && tg.initData) {
       $('send').classList.add('hidden');
       tg.MainButton.setText(label);
+      tg.MainButton.offClick(submit);
       tg.MainButton.onClick(submit);
       tg.MainButton.show();
     }
   } catch (e) {
-    $('error-text').textContent = e.message;
-    show('error');
+    forgetCfg();
+    showError('Не вдалося показати форму. Спробуйте ще раз.');
   }
 }
 
@@ -635,7 +674,11 @@ async function api(action, extra) {
   }
   let data;
   try { data = await res.json(); } catch (e) { throw new Error('Сервер відповів некоректно. Спробуйте ще раз.'); }
-  if (!data.ok) throw new Error(data.error || 'Помилка');
+  if (!data.ok) {
+    const err = new Error(data.error || 'Помилка');
+    err.fromServer = !!data.fatal; // помилка доступу, а не тимчасовий збій
+    throw err;
+  }
   return data;
 }
 
