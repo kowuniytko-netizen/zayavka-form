@@ -240,7 +240,8 @@ async function load() {
 
 async function refreshCfg() {
   try {
-    const fresh = await api('config');
+    const fresh = await api('config', { itemsVersion: cfg.itemsVersion });
+    if (!fresh.items) fresh.items = cfg.items; // список не змінився — не качали його вдруге
     saveCfg(fresh);
     if (fresh.form !== cfg.form) { if (!dirty) start(fresh); return; }
     cfg.items = fresh.items; // оновлена номенклатура для підказок
