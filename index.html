@@ -345,14 +345,18 @@ function itemEl(it, i) {
   name.addEventListener('input', () => { it.name = name.value; touch(); clearErr(el, 'name', name); suggest(name, sug, it); });
   name.addEventListener('focus', () => suggest(name, sug, it));
   name.addEventListener('blur', () => setTimeout(() => sug.classList.add('hidden'), 150));
-  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); qty.focus(); qty.select(); } });
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); qty.focus(); } });
 
-  qty.addEventListener('input', () => { it.qty = qty.value; touch(); clearErr(el, 'qty', qty); });
-  qty.addEventListener('focus', () => qty.select());
+  // Без select(): на iPhone виділення показує «ручки» на маленькому полі.
+  // Початкову «1» просто прибираємо при вході в поле; порожнє поле при виході знову стає «1».
+  qty.addEventListener('input', () => { it.qty = qty.value; it.qtyEdited = true; touch(); clearErr(el, 'qty', qty); });
+  qty.addEventListener('focus', () => { if (!it.qtyEdited && qty.value === '1') qty.value = ''; });
+  qty.addEventListener('blur', () => { if (!qty.value.trim()) { qty.value = it.qty = '1'; it.qtyEdited = false; } });
   qty.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); qty.blur(); } });
   const step = (d) => {
     const v = Math.max(0, Math.round((num(it.qty) || 0) + d));
     it.qty = qty.value = String(v || (d > 0 ? 1 : 0));
+    it.qtyEdited = true;
     touch(); clearErr(el, 'qty', qty); haptic('selection');
   };
   el.querySelector('.minus').onclick = () => step(-1);
@@ -409,7 +413,7 @@ function suggest(input, box, it) {
       touch(); haptic('selection');
       const q = input.closest('.item').querySelector('.qty');
       clearErr(input.closest('.item'), 'name', input);
-      q.focus(); q.select();
+      q.focus();
     });
     box.appendChild(b);
   });
