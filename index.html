@@ -391,17 +391,39 @@ $('add').onclick = () => {
   inputs[inputs.length - 1].focus();
 };
 
+/* «Звуковий» запис для пошуку: кнауф = Knauf, церезіт = Ceresit, хенкель = Henkel.
+   І запит, і назви зводяться до спрощеної латиниці, схожі звуки — до однієї букви. */
+const SKEL_CYR = { а:'a', б:'b', в:'v', г:'h', ґ:'h', д:'d', е:'e', є:'e', ё:'e', э:'e', ж:'zh', з:'s', и:'i', і:'i', ї:'i', й:'i', ы:'i',
+  к:'k', л:'l', м:'m', н:'n', о:'o', п:'p', р:'r', с:'s', т:'t', у:'u', ф:'f', х:'h', ц:'k', ч:'ch', ш:'sh', щ:'sh', ь:'', ъ:'', 'ʼ':'', "'":'', ю:'u', я:'a' };
+function skel(s) {
+  let out = '';
+  for (const ch of s.toLowerCase()) out += ch in SKEL_CYR ? SKEL_CYR[ch] : ch;
+  return out
+    .replace(/ph/g, 'f').replace(/x/g, 'ks').replace(/ck/g, 'k').replace(/ei/g, 'ai')
+    .replace(/[cq]/g, 'k').replace(/z/g, 's').replace(/[gh]/g, 'h').replace(/w/g, 'v').replace(/[yj]/g, 'i')
+    .replace(/([a-z])\1+/g, '$1');
+}
+let skelSrc = null, skelList = [];
+function skelOf(i) {
+  if (skelSrc !== cfg.items) { skelSrc = cfg.items; skelList = new Array(cfg.items.length); }
+  return skelList[i] || (skelList[i] = skel(cfg.items[i]));
+}
+
 function suggest(input, box, it) {
   const q = input.value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   if (!words.length || !cfg.items.length) { box.classList.add('hidden'); return; }
-  const hits = [];
-  for (const name of cfg.items) {
+  const sw = words.map(skel);
+  // Спершу точні збіги букв, потім ті, що збігаються лише за звучанням
+  const exact = [], sound = [];
+  for (let i = 0; i < cfg.items.length && exact.length < 7; i++) {
+    const name = cfg.items[i];
     const low = name.toLowerCase();
     if (low === q) continue;
-    if (words.every((w) => low.includes(w))) hits.push(name);
-    if (hits.length >= 7) break;
+    if (words.every((w) => low.includes(w))) exact.push(name);
+    else if (sound.length < 7 && words.every((w, k) => low.includes(w) || (sw[k] && skelOf(i).includes(sw[k])))) sound.push(name);
   }
+  const hits = exact.concat(sound).slice(0, 7);
   if (!hits.length) { box.classList.add('hidden'); return; }
   box.innerHTML = '';
   hits.forEach((name) => {
