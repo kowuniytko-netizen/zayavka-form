@@ -188,8 +188,11 @@
 </form>
 
 <script>
-/* URL вебзастосунку Apps Script (Розгортання → Вебзастосунок) */
-const API_URL = 'https://script.google.com/macros/s/AKfycbzdqoip7p-MEcbmynRWaPNtsngM2FV-kMAQJ9QN8yPYJGTzkuZr95BnGT-fVqqJivLlQg/exec';
+/* Адреса сервера: робоча (поки Apps Script, він пересилає в Worker) і тестова (?api=test) */
+const PROD_API_URL = 'https://script.google.com/macros/s/AKfycbzdqoip7p-MEcbmynRWaPNtsngM2FV-kMAQJ9QN8yPYJGTzkuZr95BnGT-fVqqJivLlQg/exec';
+const TEST_API_URL = ''; // заповнюється після розгортання тестового Worker
+const IS_TEST = /[?&]api=test(&|#|$)/.test(location.search);
+const API_URL = IS_TEST ? TEST_API_URL : PROD_API_URL;
 const MAX_VIDEO = 20 * 1024 * 1024;
 
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -216,7 +219,7 @@ if (tg) {
 }
 // Налаштування форми кешуємо на телефоні: форма відкривається одразу, а свіжі дані підтягуються у фоні
 const START = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
-const CFG_KEY = 'cfg_v1_' + START;
+const CFG_KEY = (IS_TEST ? 'cfg_v1_test_' : 'cfg_v1_') + START;
 $('retry').onclick = () => { forgetCfg(); load(); };
 load();
 
@@ -667,6 +670,7 @@ function setBusy(on) {
 /* ---------- сервер ---------- */
 async function api(action, extra) {
   if (!tg || !tg.initData) throw new Error('Відкрийте форму кнопкою в робочому каналі Telegram.');
+  if (!API_URL) throw new Error('Тестовий сервер ще не налаштований.');
   let res;
   try {
     // text/plain — без CORS-preflight, Apps Script приймає
