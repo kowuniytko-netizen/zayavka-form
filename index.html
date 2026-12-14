@@ -190,7 +190,7 @@
 <script>
 /* Адреса сервера: робоча (поки Apps Script, він пересилає в Worker) і тестова (?api=test) */
 const PROD_API_URL = 'https://script.google.com/macros/s/AKfycbzdqoip7p-MEcbmynRWaPNtsngM2FV-kMAQJ9QN8yPYJGTzkuZr95BnGT-fVqqJivLlQg/exec';
-const TEST_API_URL = ''; // заповнюється після розгортання тестового Worker
+const TEST_API_URL = 'https://zayavky-test.zayavky-worker.workers.dev/'; // тестовий Worker (лише з ?api=test)
 const IS_TEST = /[?&]api=test(&|#|$)/.test(location.search);
 const API_URL = IS_TEST ? TEST_API_URL : PROD_API_URL;
 const MAX_VIDEO = 20 * 1024 * 1024;
