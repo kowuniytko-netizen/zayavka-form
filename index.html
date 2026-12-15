@@ -46,13 +46,39 @@
   .item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
     font-size: 13px; color: var(--hint); }
   .remove { border: 0; background: none; color: var(--danger); font-size: 14px; padding: 4px 6px; cursor: pointer; }
-  .name-wrap { position: relative; }
-  .suggest { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; background: var(--field);
-    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
-  .suggest button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--text);
-    font: inherit; padding: 11px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .suggest button:last-child { border-bottom: 0; }
-  .suggest mark { background: none; color: var(--accent); font-weight: 600; }
+  /* поле назви — кнопка, що відкриває екран пошуку */
+  .name { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; text-align: left; font: inherit;
+    color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 10px;
+    padding: 11px 12px; cursor: pointer; }
+  .name .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .name .i { color: var(--hint); flex: none; }
+  .name.empty .t { color: var(--hint); }
+
+  /* екран пошуку номенклатури */
+  body.picking { overflow: hidden; }
+  #picker { position: fixed; left: 0; right: 0; top: 0; height: var(--tg-viewport-height, 100%); z-index: 50;
+    background: var(--bg); display: flex; flex-direction: column; }
+  .pk-bar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; background: var(--card);
+    border-bottom: 1px solid var(--line); }
+  .pk-back { border: 0; background: none; color: var(--accent); font: inherit; padding: 8px 4px; cursor: pointer;
+    white-space: nowrap; }
+  .pk-q { position: relative; flex: 1; min-width: 0; }
+  .pk-q input { padding-right: 40px; }
+  .pk-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px;
+    border: 0; border-radius: 50%; background: none; color: var(--hint); font-size: 20px; cursor: pointer; }
+  #pk-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding: 10px 12px calc(20px + env(safe-area-inset-bottom)); scrollbar-width: thin; scrollbar-color: var(--hint) transparent; }
+  #pk-list::-webkit-scrollbar { width: 6px; }
+  #pk-list::-webkit-scrollbar-thumb { background: var(--hint); border-radius: 3px; }
+  .pk-group { background: var(--card); border-radius: 12px; overflow: hidden; }
+  .pk-group + .pk-group { margin-top: 10px; }
+  .pk-group button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line);
+    background: none; color: var(--text); font: inherit; padding: 13px 12px; cursor: pointer; overflow-wrap: anywhere; }
+  .pk-group button:last-child { border-bottom: 0; }
+  .pk-group button:active { background: var(--chip); }
+  .pk-group mark { background: none; color: var(--accent); font-weight: 600; }
+  .pk-group .free { color: var(--accent); }
+  .pk-note { color: var(--hint); font-size: 13px; text-align: center; padding: 12px 8px; }
 
   .qty-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
   .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
@@ -187,6 +213,17 @@
   <button type="submit" class="send" id="send">Надіслати</button>
 </form>
 
+<div id="picker" class="hidden" role="dialog" aria-label="Пошук номенклатури">
+  <div class="pk-bar">
+    <button type="button" class="pk-back" id="pk-back">‹ Назад</button>
+    <div class="pk-q">
+      <input id="pk-q" type="text" placeholder="Пошук товару…" maxlength="200" enterkeyhint="done" autocomplete="off">
+      <button type="button" class="pk-clear hidden" id="pk-clear" aria-label="Очистити">×</button>
+    </div>
+  </div>
+  <div id="pk-list"></div>
+</div>
+
 <script>
 /* Адреса сервера: робоча (поки Apps Script, він пересилає в Worker) і тестова (?api=test) */
 const PROD_API_URL = 'https://zayavky-prod.zayavky-worker.workers.dev/'; // було: Apps Script (див. історію git для відкату)
@@ -262,6 +299,7 @@ function showError(msg) { $('error-text').textContent = msg; show('error'); if (
 
 function start(c) {
   try {
+    closePicker();
     cfg = c;
     isClaim = cfg.form === 'claim';
     document.querySelectorAll('.claim-only').forEach((el) => el.classList.toggle('hidden', !isClaim));
@@ -308,7 +346,7 @@ function show(id) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     if (arr[i + 1]) $(arr[i + 1]).focus();
-    else { const n = document.querySelector('#items .name'); if (n) n.focus(); }
+    else { const n = document.querySelector('#items .name'); if (n) n.click(); }
   });
 });
 
@@ -328,8 +366,7 @@ function itemEl(it, i) {
   el.innerHTML =
     '<div class="item-head"><span>Позиція ' + (i + 1) + '</span>' +
       (items.length > 1 ? '<button type="button" class="remove">Видалити</button>' : '') + '</div>' +
-    '<div class="name-wrap"><input class="name" placeholder="Почніть вводити назву…" maxlength="200" enterkeyhint="next">' +
-      '<div class="suggest hidden"></div></div>' +
+    '<button type="button" class="name"><span class="t"></span><span class="i">🔍</span></button>' +
     '<div class="err hidden" data-for="name">Вкажіть номенклатуру</div>' +
     '<div class="qty-row">' +
       '<div class="stepper"><button type="button" class="minus" aria-label="Менше">−</button>' +
@@ -340,15 +377,11 @@ function itemEl(it, i) {
     '<div class="err hidden" data-for="qty">Вкажіть кількість більше нуля</div>';
 
   const name = el.querySelector('.name');
-  const sug = el.querySelector('.suggest');
   const qty = el.querySelector('.qty');
-  name.value = it.name;
+  showName(name, it.name);
   qty.value = it.qty;
 
-  name.addEventListener('input', () => { it.name = name.value; touch(); clearErr(el, 'name', name); suggest(name, sug, it); });
-  name.addEventListener('focus', () => suggest(name, sug, it));
-  name.addEventListener('blur', () => setTimeout(() => sug.classList.add('hidden'), 150));
-  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); qty.focus(); } });
+  name.onclick = () => openPicker(it, el);
 
   // Без select(): на iPhone виділення показує «ручки» на маленькому полі.
   // Початкову «1» просто прибираємо при вході в поле; порожнє поле при виході знову стає «1».
@@ -388,8 +421,13 @@ $('add').onclick = () => {
   renderItems();
   haptic('impact');
   const inputs = document.querySelectorAll('#items .name');
-  inputs[inputs.length - 1].focus();
+  inputs[inputs.length - 1].click(); // одразу пошук для нової позиції
 };
+
+function showName(btn, name) {
+  btn.querySelector('.t').textContent = name || 'Натисніть, щоб знайти товар';
+  btn.classList.toggle('empty', !name);
+}
 
 /* «Звуковий» запис для пошуку: кнауф = Knauf, церезіт = Ceresit, хенкель = Henkel.
    І запит, і назви зводяться до спрощеної латиниці, схожі звуки — до однієї букви. */
@@ -409,41 +447,113 @@ function skelOf(i) {
   return skelList[i] || (skelList[i] = skel(cfg.items[i]));
 }
 
-function suggest(input, box, it) {
-  const q = input.value.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
-  if (!words.length || !cfg.items.length) { box.classList.add('hidden'); return; }
+/* ---------- екран пошуку ---------- */
+var MAX_HITS = 50; // var: start() викликається раніше, ніж виконується цей рядок
+var pickFor = null; // { it, el } — позиція, для якої шукаємо
+
+function openPicker(it, el) {
+  pickFor = { it, el };
+  $('pk-q').value = it.name;
+  $('picker').classList.remove('hidden');
+  document.body.classList.add('picking');
+  if (tg && tg.initData) {
+    tg.MainButton.hide(); // інакше кнопка «Надіслати» закриває низ списку
+    tg.BackButton.onClick(closePicker);
+    tg.BackButton.show();
+  }
+  renderPicker();
+  $('pk-list').scrollTop = 0;
+  $('pk-q').focus();
+}
+
+function closePicker() {
+  if (!pickFor) return;
+  pickFor = null;
+  $('pk-q').blur();
+  $('picker').classList.add('hidden');
+  document.body.classList.remove('picking');
+  if (tg && tg.initData) {
+    tg.BackButton.offClick(closePicker);
+    tg.BackButton.hide();
+    if (!$('form').classList.contains('hidden')) tg.MainButton.show();
+  }
+}
+
+function pick(name) {
+  name = name.trim();
+  if (!name || !pickFor) return;
+  const { it, el } = pickFor;
+  it.name = name;
+  const btn = el.querySelector('.name');
+  showName(btn, name);
+  touch(); haptic('selection');
+  clearErr(el, 'name', btn);
+  closePicker();
+  el.scrollIntoView({ block: 'center' });
+  el.querySelector('.qty').focus();
+}
+
+function searchItems(q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || !cfg.items.length) return { words, hits: [], more: false };
   const sw = words.map(skel);
   // Спершу точні збіги букв, потім ті, що збігаються лише за звучанням
   const exact = [], sound = [];
-  for (let i = 0; i < cfg.items.length && exact.length < 7; i++) {
-    const name = cfg.items[i];
-    const low = name.toLowerCase();
-    if (low === q) continue;
-    if (words.every((w) => low.includes(w))) exact.push(name);
-    else if (sound.length < 7 && words.every((w, k) => low.includes(w) || (sw[k] && skelOf(i).includes(sw[k])))) sound.push(name);
+  for (let i = 0; i < cfg.items.length && exact.length <= MAX_HITS; i++) {
+    const low = cfg.items[i].toLowerCase();
+    if (words.every((w) => low.includes(w))) exact.push(cfg.items[i]);
+    else if (sound.length <= MAX_HITS && words.every((w, k) => low.includes(w) || (sw[k] && skelOf(i).includes(sw[k])))) sound.push(cfg.items[i]);
   }
-  const hits = exact.concat(sound).slice(0, 7);
-  if (!hits.length) { box.classList.add('hidden'); return; }
-  box.innerHTML = '';
-  hits.forEach((name) => {
+  const all = exact.concat(sound);
+  return { words, hits: all.slice(0, MAX_HITS), more: all.length > MAX_HITS };
+}
+
+function renderPicker() {
+  const q = $('pk-q').value.trim();
+  $('pk-clear').classList.toggle('hidden', !$('pk-q').value);
+  const list = $('pk-list');
+  list.innerHTML = '';
+  if (!q) {
+    list.innerHTML = '<div class="pk-note">Почніть вводити назву — наприклад, «кнауф 12,5»</div>';
+    return;
+  }
+  const { words, hits, more } = searchItems(q);
+  const opt = (html, cls, value) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = highlight(name, words);
-    // pointerdown, щоб вибір спрацював до blur поля
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      input.value = it.name = name;
-      box.classList.add('hidden');
-      touch(); haptic('selection');
-      const q = input.closest('.item').querySelector('.qty');
-      clearErr(input.closest('.item'), 'name', input);
-      q.focus();
-    });
-    box.appendChild(b);
-  });
-  box.classList.remove('hidden');
+    if (cls) b.className = cls;
+    b.innerHTML = html;
+    b.onclick = () => pick(value);
+    return b;
+  };
+  if (hits.length) {
+    const g = document.createElement('div');
+    g.className = 'pk-group';
+    hits.forEach((name) => g.appendChild(opt(highlight(name, words), '', name)));
+    list.appendChild(g);
+    if (more) list.insertAdjacentHTML('beforeend', '<div class="pk-note">Показано перші ' + MAX_HITS + ' — допишіть назву точніше</div>');
+  } else {
+    list.insertAdjacentHTML('beforeend', '<div class="pk-note">У довіднику такого немає</div>');
+  }
+  // Свій варіант — якщо назви немає в довіднику дослівно
+  const low = q.toLowerCase();
+  if (!hits.some((h) => h.toLowerCase() === low)) {
+    const g = document.createElement('div');
+    g.className = 'pk-group';
+    g.appendChild(opt('✏️ Записати як ввели: «' + esc(q) + '»', 'free', q));
+    list.appendChild(g);
+  }
 }
+
+$('pk-q').addEventListener('input', () => { renderPicker(); $('pk-list').scrollTop = 0; });
+$('pk-q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); pick($('pk-q').value); }
+  else if (e.key === 'Escape') closePicker();
+});
+$('pk-clear').onclick = () => { $('pk-q').value = ''; renderPicker(); $('pk-q').focus(); };
+$('pk-back').onclick = closePicker;
+// Прокрутили список — ховаємо клавіатуру, щоб було видно більше товарів
+$('pk-list').addEventListener('touchmove', () => { if (document.activeElement === $('pk-q')) $('pk-q').blur(); }, { passive: true });
 
 function highlight(name, words) {
   let html = esc(name);
@@ -739,7 +849,12 @@ function remember(key, value) {
 function demoConfig(kind) {
   const base = {
     group: 'Демо', user: 'Менеджер',
-    items: ['Цемент М500 25 кг', 'Цемент М400 50 кг', 'Пісок митий', 'Щебінь 5-20', 'Арматура 12 мм', 'Газоблок 300×200×600'],
+    items: ['Цемент М500 25 кг', 'Цемент М400 50 кг', 'Пісок митий', 'Щебінь 5-20', 'Арматура 12 мм', 'Газоблок 300×200×600',
+      'Гіпсокартон KNAUF 2500x1200x12,5мм (3 м2)', 'Гіпсокартон KNAUF вологостійкий 2500x1200x12,5мм (3 м2)',
+      'Гіпсокартон KNAUF стельовий 2500x1200x9,5мм (3 м2)', 'Гіпсокартон KNAUF вогнестійкий 2500x1200x12,5мм (3 м2)',
+      'Шпаклівка KNAUF Fugenfuller 25 кг', 'Шпаклівка KNAUF Uniflot 5 кг', 'Штукатурка KNAUF Rotband 30 кг',
+      'Штукатурка KNAUF MP-75 30 кг', 'Профіль KNAUF CD 60x27 3 м', 'Профіль KNAUF UD 28x27 3 м', 'Профіль KNAUF CW 50 3 м',
+      'Клей Ceresit CM 11 25 кг', 'Клей Ceresit CM 17 25 кг', 'Затирка Ceresit CE 40 2 кг біла'],
     units: ['шт', 'уп', 'м²', 'м³', 'м.п.', 'т', 'кг'],
     maxItems: 30,
   };
