@@ -285,6 +285,7 @@ async function refreshCfg() {
     saveCfg(fresh);
     if (fresh.form !== cfg.form) { if (!dirty) start(fresh); return; }
     cfg.items = fresh.items; // оновлена номенклатура для підказок
+    prepIndex();
     $('sub').textContent = [fresh.group, fresh.user].filter(Boolean).join(' · ');
   } catch (e) {
     // сервер відмовив (наприклад, людину прибрали з каналу) — забуваємо кеш
@@ -318,6 +319,7 @@ function start(c) {
     renderChoices();
     renderMedia();
     show('form');
+    prepIndex();
     const label = isClaim ? 'Надіслати рекламацію' : 'Надіслати заявку';
     $('send').textContent = label;
     // Telegram має свою кнопку внизу — використовуємо її, а свою ховаємо
@@ -441,11 +443,26 @@ function skel(s) {
     .replace(/[cq]/g, 'k').replace(/z/g, 's').replace(/[gh]/g, 'h').replace(/w/g, 'v').replace(/[yj]/g, 'i')
     .replace(/([a-z])\1+/g, '$1');
 }
-let skelSrc = null, skelList = [];
-function skelOf(i) {
-  if (skelSrc !== cfg.items) { skelSrc = cfg.items; skelList = new Array(cfg.items.length); }
-  return skelList[i] || (skelList[i] = skel(cfg.items[i]));
+/* Довідник великий (тисячі назв): малі літери і «звуковий» запис рахуємо наперед,
+   шматками у фоні, щоб пошук не гальмував на телефоні. */
+var skelSrc, lowList, skelList, skelDone; // без «= null»: start() міг уже все підготувати
+function prepIndex() {
+  if (skelSrc === cfg.items) return;
+  const src = skelSrc = cfg.items;
+  lowList = new Array(src.length);
+  skelList = new Array(src.length);
+  skelDone = 0;
+  const chunk = () => {
+    if (src !== skelSrc) return;
+    const end = Math.min(skelDone + 300, src.length);
+    for (let i = skelDone; i < end; i++) { lowOf(i); skelOf(i); }
+    skelDone = end;
+    if (skelDone < src.length) setTimeout(chunk, 0);
+  };
+  setTimeout(chunk, 300);
 }
+function lowOf(i) { return lowList[i] || (lowList[i] = cfg.items[i].toLowerCase()); }
+function skelOf(i) { return skelList[i] || (skelList[i] = skel(cfg.items[i])); }
 
 /* ---------- екран пошуку ---------- */
 var MAX_HITS = 50; // var: start() викликається раніше, ніж виконується цей рядок
@@ -496,13 +513,16 @@ function pick(name) {
 function searchItems(q) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length || !cfg.items.length) return { words, hits: [], more: false };
-  const sw = words.map(skel);
+  prepIndex();
+  // за звучанням шукаємо лише слова від 3 букв: «кн» за звуком нічого корисного не дає
+  const sw = words.map((w) => (w.length >= 3 ? skel(w) : ''));
+  const anySound = sw.some(Boolean);
   // Спершу точні збіги букв, потім ті, що збігаються лише за звучанням
   const exact = [], sound = [];
   for (let i = 0; i < cfg.items.length && exact.length <= MAX_HITS; i++) {
-    const low = cfg.items[i].toLowerCase();
+    const low = lowOf(i);
     if (words.every((w) => low.includes(w))) exact.push(cfg.items[i]);
-    else if (sound.length <= MAX_HITS && words.every((w, k) => low.includes(w) || (sw[k] && skelOf(i).includes(sw[k])))) sound.push(cfg.items[i]);
+    else if (anySound && sound.length <= MAX_HITS && words.every((w, k) => low.includes(w) || (sw[k] && skelOf(i).includes(sw[k])))) sound.push(cfg.items[i]);
   }
   const all = exact.concat(sound);
   return { words, hits: all.slice(0, MAX_HITS), more: all.length > MAX_HITS };
@@ -545,9 +565,15 @@ function renderPicker() {
   }
 }
 
-$('pk-q').addEventListener('input', () => { renderPicker(); $('pk-list').scrollTop = 0; });
+// Шукаємо після короткої паузи в наборі, а не на кожну букву
+let pkTimer = 0;
+$('pk-q').addEventListener('input', () => {
+  $('pk-clear').classList.toggle('hidden', !$('pk-q').value);
+  clearTimeout(pkTimer);
+  pkTimer = setTimeout(() => { renderPicker(); $('pk-list').scrollTop = 0; }, 120);
+});
 $('pk-q').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); pick($('pk-q').value); }
+  if (e.key === 'Enter') { e.preventDefault(); clearTimeout(pkTimer); pick($('pk-q').value); }
   else if (e.key === 'Escape') closePicker();
 });
 $('pk-clear').onclick = () => { $('pk-q').value = ''; renderPicker(); $('pk-q').focus(); };
